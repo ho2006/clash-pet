@@ -15,7 +15,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
-[assembly: AssemblyVersion("0.2.0.0")]
+[assembly: AssemblyVersion("0.2.1.0")]
 [assembly: AssemblyProduct("Clash Pet · Mica")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 ho2006 and Clash Pet contributors")]
 
@@ -86,6 +86,8 @@ namespace ClashPet {
         int generation;
         string mode = "";
         StatusSnapshot snapshot = new StatusSnapshot();
+        System.Windows.Forms.NotifyIcon tray;
+        MenuItem copyItem;
         static readonly string PrefPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClashPet", "settings.json");
         T Find<T>(string name) where T : class { return window.FindName(name) as T; }
 
@@ -142,18 +144,26 @@ namespace ClashPet {
                 if (e.ClickCount == 2) SetCompact(!prefs.Compact);
                 else window.DragMove();
             };
-            Find<Button>("SettingsButton").Click += (s, e) => Settings();
             Find<Button>("CompactButton").Click += (s, e) => SetCompact(!prefs.Compact);
-            Find<Button>("CopyButton").Click += async (s, e) => await CopyDiagnostic();
             window.KeyDown += (s, e) => { if (e.Key == Key.Escape) window.Close(); if (e.Key == Key.OemComma && Keyboard.Modifiers == ModifierKeys.Control) Settings(); };
             var menu = new ContextMenu();
-            var settings = new MenuItem { Header = "连接与策略组…" }; settings.Click += (s, e) => Settings(); menu.Items.Add(settings);
+            copyItem = new MenuItem { Header = "复制给 AI" }; copyItem.Click += async (s, e) => await CopyDiagnostic(); menu.Items.Add(copyItem);
+            var settings = new MenuItem { Header = "设置…" }; settings.Click += (s, e) => Settings(); menu.Items.Add(settings);
             var top = new MenuItem { Header = "始终置顶", IsCheckable = true, IsChecked = prefs.Topmost }; top.Click += (s, e) => { window.Topmost = top.IsChecked; prefs.Topmost = top.IsChecked; Save(); }; menu.Items.Add(top);
             var quit = new MenuItem { Header = "退出宠物" }; quit.Click += (s, e) => window.Close(); menu.Items.Add(quit); window.ContextMenu = menu;
             refresh = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) }; refresh.Tick += async (s, e) => await Refresh();
             animation = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(140) }; animation.Tick += (s, e) => { pet.Frame++; pet.InvalidateVisual(); };
-            window.Loaded += async (s, e) => { animation.Start(); refresh.Start(); await Refresh(); };
-            window.Closed += (s, e) => { closed = true; refresh.Stop(); animation.Stop(); prefs.Left = window.Left; prefs.Top = window.Top; Save(); };
+            window.Loaded += async (s, e) => {
+                tray = new System.Windows.Forms.NotifyIcon { Icon = System.Drawing.SystemIcons.Application, Text = "Clash Pet · Mica（右键打开菜单）", Visible = true };
+                tray.MouseClick += (sender, mouse) => {
+                    window.Activate();
+                    if (mouse.Button == System.Windows.Forms.MouseButtons.Right) {
+                        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint; menu.IsOpen = true;
+                    }
+                };
+                animation.Start(); refresh.Start(); await Refresh();
+            };
+            window.Closed += (s, e) => { closed = true; refresh.Stop(); animation.Stop(); if (tray != null) tray.Dispose(); prefs.Left = window.Left; prefs.Top = window.Top; Save(); };
         }
         static Preferences LoadPreferences() {
             try { return File.Exists(PrefPath) ? new JavaScriptSerializer().Deserialize<Preferences>(File.ReadAllText(PrefPath)) ?? new Preferences() : new Preferences(); }
@@ -162,20 +172,20 @@ namespace ClashPet {
         void SetCompact(bool compact) {
             prefs.Compact = compact;
             Find<Border>("Card").Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
-            window.Height = compact ? 144 : 336;
+            window.Height = compact ? 144 : 288;
             if (window.IsLoaded) window.Top = Math.Max(SystemParameters.WorkArea.Top, Math.Min(window.Top, SystemParameters.WorkArea.Bottom - window.Height));
             Find<Button>("CompactButton").Content = compact ? "+" : "−";
             Find<Button>("CompactButton").ToolTip = compact ? "展开状态" : "只显示宠物";
             System.Windows.Automation.AutomationProperties.SetName(Find<Button>("CompactButton"), compact ? "展开状态" : "收起状态");
         }
         async Task CopyDiagnostic() {
-            var button = Find<Button>("CopyButton"); button.IsEnabled = false;
+            copyItem.IsEnabled = false;
             try {
                 await Refresh();
                 Clipboard.SetText("请根据以下 Clash Pet 脱敏快照帮助我检查网络配置。只分析现有证据，内核在线不等于互联网可达；请先给出只读排查步骤。节点、策略组、接口地址和密钥均已移除。\n\n" + snapshot.Report());
-                button.Content = "已复制 · 粘贴给 AI";
-            } catch { button.Content = "复制失败 · 请重试"; }
-            await Task.Delay(2200); button.Content = "复制给 AI"; button.IsEnabled = true;
+                if (!closed && tray != null) tray.ShowBalloonTip(2000, "Clash Pet", "诊断已复制，可以粘贴给 AI 助手。", System.Windows.Forms.ToolTipIcon.Info);
+            } catch { if (!closed && tray != null) tray.ShowBalloonTip(2000, "Clash Pet", "剪贴板暂不可用，请重试。", System.Windows.Forms.ToolTipIcon.Warning); }
+            finally { copyItem.IsEnabled = true; }
         }
         void Save() {
             try { Directory.CreateDirectory(Path.GetDirectoryName(PrefPath)); File.WriteAllText(PrefPath, new JavaScriptSerializer().Serialize(prefs)); }
@@ -251,7 +261,8 @@ namespace ClashPet {
             Find<Button>("CompactButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             if (window.Height != 144 || Find<Border>("Card").Visibility != Visibility.Collapsed) throw new Exception("Compact UI failed");
             Find<Button>("CompactButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            if (window.Height != 336 || Find<Border>("Card").Visibility != Visibility.Visible) throw new Exception("Expanded UI failed");
+            if (window.Height != 288 || Find<Border>("Card").Visibility != Visibility.Visible) throw new Exception("Expanded UI failed");
+            if (window.FindName("CopyButton") != null || window.FindName("SettingsButton") != null || window.ContextMenu.Items.Count != 4) throw new Exception("Menu layout failed");
             mode = "rule"; Update(true, "在线 · 观察 节点选择", "日本 · Tokyo 01", 2482176, 98304);
             var content = (FrameworkElement)window.Content;
             content.Measure(new Size(window.Width, window.Height)); content.Arrange(new Rect(0, 0, window.Width, window.Height)); content.UpdateLayout();
