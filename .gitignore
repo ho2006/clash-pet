@@ -1,2 +1,7 @@
 ClashPet.exe
 *-result.txt
+status.json
+*.log
+*.zip
+settings.json
+.env*

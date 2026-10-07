@@ -11,6 +11,24 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 
 namespace ClashPet {
+    public sealed class StatusSnapshot {
+        public bool Online, Tun;
+        public string Mode = "", Node = "", Group = "", Transport = "", Error = "connecting";
+        public double Down, Up;
+        public string CapturedAtUtc = DateTime.UtcNow.ToString("o");
+        public Dictionary<string, object> Proxies = new Dictionary<string, object>();
+        public string Report() {
+            return new JavaScriptSerializer().Serialize(new {
+                schemaVersion = 1, capturedAtUtc = CapturedAtUtc, online = Online, mode = Mode, transport = Transport,
+                tunEnabled = Online ? (bool?)Tun : null,
+                traffic = new { downloadBytesPerSecond = Online ? (double?)Down : null, uploadBytesPerSecond = Online ? (double?)Up : null },
+                groupSelected = Group != "", nodeResolved = Node != "", error = Error,
+                redacted = new[] { "nodeName", "groupName", "controllerAddress", "pipeName", "secret" },
+                scope = "Mihomo core; online does not imply system proxy or Internet connectivity"
+            });
+        }
+    }
+
     public sealed class Endpoint {
         public string Address = "http://127.0.0.1:9090";
         public string Secret = "";
@@ -81,6 +99,28 @@ namespace ClashPet {
         }
         public static string Str(Dictionary<string, object> obj, string key) {
             object value; return obj.TryGetValue(key, out value) && value != null ? value.ToString() : "";
+        }
+        public static async Task<StatusSnapshot> ReadStatus(Endpoint endpoint, string observedGroup) {
+            var state = new StatusSnapshot { Transport = endpoint.Pipe.Length > 0 ? "named-pipe" : "http" };
+            try {
+                var configTask = Get(endpoint, "/configs");
+                var proxiesTask = Get(endpoint, "/proxies");
+                var trafficTask = Get(endpoint, "/traffic");
+                await Task.WhenAll(configTask, proxiesTask, trafficTask);
+                state.Mode = Str(configTask.Result, "mode").ToLowerInvariant();
+                state.Proxies = (Dictionary<string, object>)proxiesTask.Result["proxies"];
+                state.Group = state.Mode == "global" ? "GLOBAL" : state.Mode == "direct" ? "" : observedGroup;
+                // ponytail: rule mode observes one group; per-connection routing requires a separate inspector.
+                if (state.Mode == "rule" && state.Group == "") state.Group = state.Proxies.Keys.FirstOrDefault(k => k != "GLOBAL" && state.Proxies[k] is Dictionary<string, object> && ((Dictionary<string, object>)state.Proxies[k]).ContainsKey("all")) ?? "";
+                state.Node = state.Mode == "direct" ? "DIRECT · 直连" : state.Proxies.ContainsKey(state.Group) ? Resolve(state.Proxies, state.Group) : "";
+                state.Down = Convert.ToDouble(trafficTask.Result["down"]); state.Up = Convert.ToDouble(trafficTask.Result["up"]);
+                object tun;
+                if (configTask.Result.TryGetValue("tun", out tun) && tun is Dictionary<string, object>) state.Tun = Str((Dictionary<string, object>)tun, "enable").Equals("True", StringComparison.OrdinalIgnoreCase);
+                state.Online = true; state.Error = "";
+            } catch (Exception error) {
+                return new StatusSnapshot { Transport = state.Transport, Error = error.Message.Contains("401") || error.Message.Contains("403") ? "authentication_failed" : "controller_unavailable" };
+            }
+            return state;
         }
         public static async Task<Dictionary<string, object>> Get(Endpoint endpoint, string path) {
             if (endpoint.Pipe.Length > 0) return await Task.Run(() => PipeGet(endpoint, path));
@@ -172,6 +212,9 @@ namespace ClashPet {
         public static void SelfTest() {
             Action<bool> check = value => { if (!value) throw new Exception("Self-test failed"); };
             check(Speed(1024) == "1.0 KB/s" && Speed(-1) == "0 B/s");
+            var report = new StatusSnapshot { Online = true, Node = "PRIVATE-NODE", Group = "PRIVATE-GROUP", Mode = "rule" }.Report();
+            check(!report.Contains("PRIVATE") && Str(Json(report), "mode") == "rule");
+            check(Json(new StatusSnapshot().Report())["tunEnabled"] == null);
             check(Endpoint.Scalar("secret: 'ab#cd' # comment\n", "secret") == "ab#cd");
             check(Endpoint.Scalar("external-controller:\nsecret: foo", "external-controller") == "");
             check(Endpoint.Scalar("secret: \"a\\\"b\" # comment", "secret") == "a\"b");
@@ -189,6 +232,9 @@ namespace ClashPet {
                 using (var stream = new MemoryStream(Encoding.UTF8.GetBytes(body))) check(ReadResponse(stream, false) == "{}");
             using (var stream = new MemoryStream(Encoding.UTF8.GetBytes("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\n{}\n\r\n"))) check(ReadResponse(stream, true) == "{}");
             TestTransport(false); TestTransport(true);
+            var offline = ReadStatus(new Endpoint { Pipe = @"\\.\pipe\clash-pet-missing-" + Guid.NewGuid().ToString("N") }, "").GetAwaiter().GetResult();
+            check(!offline.Online && offline.Mode == "" && offline.Error == "controller_unavailable");
+            check(((Dictionary<string, object>)Json(offline.Report())["traffic"])["downloadBytesPerSecond"] == null);
         }
         static void Reply(Stream stream) {
             string request = Line(stream), header; bool authenticated = false;
@@ -217,9 +263,8 @@ namespace ClashPet {
                 }
             });
             try {
-                if (Str(Get(endpoint, "/configs").GetAwaiter().GetResult(), "mode") != "rule") throw new Exception("Config transport failed");
-                if (!Get(endpoint, "/proxies").GetAwaiter().GetResult().ContainsKey("proxies")) throw new Exception("Proxy transport failed");
-                if (Str(Get(endpoint, "/traffic").GetAwaiter().GetResult(), "down") != "2048") throw new Exception("Traffic transport failed");
+                var state = ReadStatus(endpoint, "GLOBAL").GetAwaiter().GetResult();
+                if (!state.Online || state.Mode != "rule" || state.Node != "Tokyo" || state.Down != 2048) throw new Exception("Status snapshot transport failed: " + state.Error);
                 if (!server.Wait(5000)) throw new Exception("Mock server timed out");
             } catch { if (server.IsFaulted) throw server.Exception; throw; }
             finally { listener.Stop(); }

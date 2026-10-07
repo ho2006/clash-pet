@@ -15,60 +15,55 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
+[assembly: AssemblyVersion("0.2.0.0")]
+[assembly: AssemblyProduct("Clash Pet · Mica")]
+[assembly: AssemblyCopyright("Copyright (c) 2026 ho2006 and Clash Pet contributors")]
+
 namespace ClashPet {
-    // Original vector pixel art: cat ears and violet palette, with a compact robot silhouette.
+    // Mica: original pixel cat with a dark terminal face. No external artwork.
     public sealed class PixelPet : FrameworkElement {
         public int Frame;
         public bool Online;
         static readonly string[] Sprite = {
-            "    oo                oo    ",
-            "    oao              oao    ",
-            "    oaao            oaao    ",
-            "    oabbaooooooooooabbao    ",
-            "    oabbbaaaaaaaaaabbbao    ",
-            "   oaaabbbbbbbbbbbbaaaao    ",
-            "  oaaaabccccccccccbaaaaao   ",
-            "  oaabccccccccccccccbaao   ",
-            "  oabccccccccccccccccbao   ",
-            "  oabcccoooccccooocccbao   ",
-            "  oabcccoooccccooocccbao   ",
-            "  oabcccoooccccooocccbao   ",
-            "  oabccccccccccccccccbao   ",
-            "  oabccddccccccccddccbao   ",
-            "  oabccccccooccccccccbao   ",
-            "  oaabccccccccccccccbaao   ",
-            "   oaaabbbbbbbbbbbbaaao    ",
-            "   oaaaaaaeeeeeaaaaaaao    ",
-            "  oaoaaaaaefffeaaaaaoao    ",
-            "  oaoaaaaaefffeaaaaaoao    ",
-            "   ooaaaaaeeeeeaaaaaoo     ",
-            "    oaaaaaaaaaaaaaao      ",
-            "     oooooooooooooo       ",
-            "      oooo    oooo        ",
-            "     oaaao    oaaao       ",
-            "     ooooo    ooooo       "
+            "    aa              aa    ",
+            "    aba            aba    ",
+            "    abba          abba    ",
+            "    abbbbaaaaaabbbbba    ",
+            "   abbbbbbbbbbbbbbbbba   ",
+            "  abbbbbbbbbbbbbbbbbbba  ",
+            "  abbbccccccccccccbbbba  ",
+            "  abbccccccccccccccbbba  ",
+            "  abbccffccccccffccbbba  ",
+            "  abbccffccccccffccbbba  ",
+            "  abbccccccccccccccbbba  ",
+            "  abbccccccccccccccbbba  ",
+            "  abbcccdccccccdcccbbba  ",
+            "  abbbccccffffccccbbbba  ",
+            "   abbbccccccccccbbbba   ",
+            "   aabbbbbbbbbbbbbbaa   ",
+            "    aaaaabbbbbbaaaaa    ",
+            "  aaabbbbbaaaabbbbbaaa  ",
+            "  abbbabbbaffabbbabbba  ",
+            "   aaaabbbaffabbbaaaa   ",
+            "      abbbbbbbbba       ",
+            "       aaaaaaaa         ",
+            "      abba  abba        ",
+            "      aaaa  aaaa        "
         };
         static readonly Dictionary<char, Brush> Palette = new Dictionary<char, Brush> {
-            {'o', Brush("#32284A")}, {'a', Brush("#8870CF")}, {'b', Brush("#C5B5F0")},
-            {'c', Brush("#EEE9FC")}, {'d', Brush("#C9A0DD")}, {'e', Brush("#50416F")}, {'f', Brush("#95F0D0")}
+            {'a', Brush("#7864BF")}, {'b', Brush("#C5B8F4")},
+            {'c', Brush("#272638")}, {'d', Brush("#A688D0")}, {'f', Brush("#A4E8D3")}
         };
         internal static Brush Brush(string hex) { var brush = (SolidColorBrush)new BrushConverter().ConvertFromString(hex); brush.Freeze(); return brush; }
         protected override void OnRender(DrawingContext dc) {
-            double x = Math.Round((ActualWidth - 112) / 2), y = 17 + (Frame % 16 < 8 ? 0 : -4);
-            dc.DrawEllipse(Brush("#28222F"), null, new Point(ActualWidth / 2, 139), 39, 5);
+            double x = Math.Round((ActualWidth - 104) / 2), y = 16 + (Frame % 16 < 8 ? 0 : -4);
             bool blink = Frame % 40 >= 37;
             for (int row = 0; row < Sprite.Length; row++) for (int col = 0; col < Sprite[row].Length; col++) {
                 char pixel = Sprite[row][col]; if (pixel == ' ') continue;
-                if (blink && row >= 9 && row <= 10 && pixel == 'o' && col > 6 && col < 20) pixel = 'c';
+                if (blink && row == 8 && pixel == 'f') pixel = 'c';
                 Brush brush = pixel == 'f' && !Online ? Brush("#DDAA78") : Palette[pixel];
                 dc.DrawRectangle(brush, null, new Rect(x + col * 4, y + row * 4, 4, 4));
             }
-            var star = Brush(Online ? "#A68CE6" : "#70677F");
-            int sway = Frame % 16 < 8 ? 3 : 0;
-            dc.DrawRectangle(star, null, new Rect(x - 19, 45 + sway, 4, 12));
-            dc.DrawRectangle(star, null, new Rect(x - 23, 49 + sway, 12, 4));
-            dc.DrawRectangle(star, null, new Rect(x + 125, 79 - sway, 4, 4));
-            dc.DrawRectangle(Brush("#B8A5E8"), null, new Rect(x + 110, 25, 4, 4));
         }
     }
 
@@ -78,6 +73,7 @@ namespace ClashPet {
         public string Group = "";
         public double Left = -1, Top = -1;
         public bool Topmost = true;
+        public bool Compact;
     }
 
     public sealed class PetApp {
@@ -89,12 +85,28 @@ namespace ClashPet {
         bool busy, closed;
         int generation;
         string mode = "";
+        StatusSnapshot snapshot = new StatusSnapshot();
         static readonly string PrefPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClashPet", "settings.json");
         T Find<T>(string name) where T : class { return window.FindName(name) as T; }
 
         [STAThread]
         public static int Main(string[] args) {
             try {
+                if (args.Contains("--help")) {
+                    Console.WriteLine("ClashPet [--status [--output FILE] | --self-test | --probe | --preview]\n--status: read-only, redacted JSON; exit 0 online, 2 unavailable. Honors saved connection settings."); return 0;
+                }
+                if (args.Contains("--status")) {
+                    StatusSnapshot state;
+                    try { var settings = LoadPreferences(); state = Api.ReadStatus(Connection(settings), settings.Group).GetAwaiter().GetResult(); }
+                    catch { state = new StatusSnapshot { Error = "configuration_unavailable" }; }
+                    string json = state.Report();
+                    int output = Array.IndexOf(args, "--output");
+                    if (output >= 0) {
+                        if (output + 1 >= args.Length) throw new ArgumentException("--output requires a file path");
+                        File.WriteAllText(args[output + 1], json, new UTF8Encoding(false));
+                    }
+                    Console.WriteLine(json); return state.Online ? 0 : 2;
+                }
                 if (args.Contains("--self-test")) { Api.SelfTest(); File.WriteAllText("self-test-result.txt", "PASS: units, YAML scalars, local endpoint validation, nested proxies, cycles, HTTP bodies, streaming frames; authenticated HTTP and named-pipe integration (/configs, /proxies, /traffic)\n"); return 0; }
                 if (args.Contains("--probe")) {
                     var endpoint = Endpoint.Discover();
@@ -119,17 +131,20 @@ namespace ClashPet {
         }
         void Create() {
             using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Pet.xaml")) window = (Window)XamlReader.Load(stream);
-            try { if (File.Exists(PrefPath)) prefs = new JavaScriptSerializer().Deserialize<Preferences>(File.ReadAllText(PrefPath)) ?? new Preferences(); } catch { prefs = new Preferences(); }
+            prefs = LoadPreferences();
+            SetCompact(prefs.Compact);
             var area = SystemParameters.WorkArea;
             window.Left = prefs.Left < 0 ? area.Right - window.Width - 28 : Math.Max(area.Left, Math.Min(prefs.Left, area.Right - window.Width));
             window.Top = prefs.Top < 0 ? area.Bottom - window.Height - 22 : Math.Max(area.Top, Math.Min(prefs.Top, area.Bottom - window.Height));
             window.Topmost = prefs.Topmost;
             Find<Grid>("PetHost").Children.Add(pet);
             Find<Grid>("PetHost").MouseLeftButtonDown += (s, e) => {
-                if (e.ClickCount == 2) Find<Border>("Card").Visibility = Find<Border>("Card").Visibility == Visibility.Visible ? Visibility.Hidden : Visibility.Visible;
+                if (e.ClickCount == 2) SetCompact(!prefs.Compact);
                 else window.DragMove();
             };
             Find<Button>("SettingsButton").Click += (s, e) => Settings();
+            Find<Button>("CompactButton").Click += (s, e) => SetCompact(!prefs.Compact);
+            Find<Button>("CopyButton").Click += async (s, e) => await CopyDiagnostic();
             window.KeyDown += (s, e) => { if (e.Key == Key.Escape) window.Close(); if (e.Key == Key.OemComma && Keyboard.Modifiers == ModifierKeys.Control) Settings(); };
             var menu = new ContextMenu();
             var settings = new MenuItem { Header = "连接与策略组…" }; settings.Click += (s, e) => Settings(); menu.Items.Add(settings);
@@ -140,38 +155,52 @@ namespace ClashPet {
             window.Loaded += async (s, e) => { animation.Start(); refresh.Start(); await Refresh(); };
             window.Closed += (s, e) => { closed = true; refresh.Stop(); animation.Stop(); prefs.Left = window.Left; prefs.Top = window.Top; Save(); };
         }
+        static Preferences LoadPreferences() {
+            try { return File.Exists(PrefPath) ? new JavaScriptSerializer().Deserialize<Preferences>(File.ReadAllText(PrefPath)) ?? new Preferences() : new Preferences(); }
+            catch { return new Preferences(); }
+        }
+        void SetCompact(bool compact) {
+            prefs.Compact = compact;
+            Find<Border>("Card").Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+            window.Height = compact ? 144 : 336;
+            if (window.IsLoaded) window.Top = Math.Max(SystemParameters.WorkArea.Top, Math.Min(window.Top, SystemParameters.WorkArea.Bottom - window.Height));
+            Find<Button>("CompactButton").Content = compact ? "+" : "−";
+            Find<Button>("CompactButton").ToolTip = compact ? "展开状态" : "只显示宠物";
+            System.Windows.Automation.AutomationProperties.SetName(Find<Button>("CompactButton"), compact ? "展开状态" : "收起状态");
+        }
+        async Task CopyDiagnostic() {
+            var button = Find<Button>("CopyButton"); button.IsEnabled = false;
+            try {
+                await Refresh();
+                Clipboard.SetText("请根据以下 Clash Pet 脱敏快照帮助我检查网络配置。只分析现有证据，内核在线不等于互联网可达；请先给出只读排查步骤。节点、策略组、接口地址和密钥均已移除。\n\n" + snapshot.Report());
+                button.Content = "已复制 · 粘贴给 AI";
+            } catch { button.Content = "复制失败 · 请重试"; }
+            await Task.Delay(2200); button.Content = "复制给 AI"; button.IsEnabled = true;
+        }
         void Save() {
             try { Directory.CreateDirectory(Path.GetDirectoryName(PrefPath)); File.WriteAllText(PrefPath, new JavaScriptSerializer().Serialize(prefs)); }
             catch { Find<TextBlock>("Status").Text = "设置保存失败"; }
         }
-        Endpoint Connection() {
-            if (prefs.Address == "") return Endpoint.Discover();
-            string secret = prefs.ProtectedSecret == "" ? "" : Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(prefs.ProtectedSecret), null, DataProtectionScope.CurrentUser));
-            return new Endpoint { Address = Endpoint.ValidateAddress(prefs.Address), Secret = secret };
+        static Endpoint Connection(Preferences settings) {
+            if (settings.Address == "") return Endpoint.Discover();
+            string secret = settings.ProtectedSecret == "" ? "" : Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(settings.ProtectedSecret), null, DataProtectionScope.CurrentUser));
+            return new Endpoint { Address = Endpoint.ValidateAddress(settings.Address), Secret = secret };
         }
         async Task Refresh() {
             if (busy || closed) return;
             busy = true; int current = generation;
             try {
-                var endpoint = Connection();
-                var configTask = Api.Get(endpoint, "/configs");
-                var proxiesTask = Api.Get(endpoint, "/proxies");
-                var trafficTask = Api.Get(endpoint, "/traffic");
-                await Task.WhenAll(configTask, proxiesTask, trafficTask);
+                var state = await Api.ReadStatus(Connection(prefs), prefs.Group);
                 if (closed || current != generation) return;
-                mode = Api.Str(configTask.Result, "mode").ToLowerInvariant();
-                proxies = (Dictionary<string, object>)proxiesTask.Result["proxies"];
-                string group = mode == "global" ? "GLOBAL" : prefs.Group;
-                // ponytail: observe one group in rule mode; per-connection routing belongs in a separate inspector.
-                if (mode == "rule" && group == "") group = proxies.Keys.FirstOrDefault(k => k != "GLOBAL" && proxies[k] is Dictionary<string, object> && ((Dictionary<string, object>)proxies[k]).ContainsKey("all")) ?? "";
-                string node = mode == "direct" ? "DIRECT · 直连" : group == "" ? "未发现策略组" : !proxies.ContainsKey(group) ? "策略组不存在 · 请重新选择" : Api.Resolve(proxies, group);
-                string status = mode == "rule" ? "在线 · 观察 " + (group == "" ? "未选择" : group) : "在线 · Clash Verge";
-                Update(true, status, node, Convert.ToDouble(trafficTask.Result["down"]), Convert.ToDouble(trafficTask.Result["up"]));
-                Find<TextBlock>("Status").ToolTip = status + (mode == "rule" ? "\n规则可能分流到不同节点；此处仅显示所选策略组。" : "\n内核在线不代表系统代理或 TUN 已开启。");
-            } catch (Exception error) {
+                snapshot = state; mode = state.Mode; proxies = state.Proxies;
+                string status = !state.Online ? "连接中 · 自动重试" : mode == "rule" ? "观察 · " + (state.Group == "" ? "未选择" : state.Group) : "Clash Verge 已连接";
+                Update(state.Online, status, !state.Online ? "等待 Clash Verge" : state.Node == "" ? "请在设置中选择策略组" : state.Node, state.Down, state.Up);
+                Find<TextBlock>("Status").ToolTip = !state.Online ? "接口暂不可用；后台运行也可能是接口配置或权限问题。点击设置检查。" : status + (mode == "rule" ? "\n规则会分流，此处仅观察所选策略组。" : "\n内核在线不代表系统代理或 TUN 已开启。");
+            } catch {
                 if (!closed && current == generation) {
-                    mode = ""; Update(false, "离线 · 等待 Clash Verge", "尚未连接", 0, 0);
-                    Find<TextBlock>("Status").ToolTip = "请启动 Clash Verge，或通过 ··· 设置本地 API。\n" + error.GetType().Name;
+                    snapshot = new StatusSnapshot { Error = "configuration_unavailable" };
+                    mode = ""; Update(false, "连接配置需要检查", "请打开设置", 0, 0);
+                    Find<TextBlock>("Status").ToolTip = "请通过设置检查本地 API。";
                 }
             } finally { busy = false; }
         }
@@ -189,15 +218,20 @@ namespace ClashPet {
             }
         }
         void Settings() {
-            var dialog = new Window { Title = "Clash Pet · 设置", Width = 380, Height = 380, Owner = window, WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize, Background = PixelPet.Brush("#201E2B"), Foreground = Brushes.White, FontFamily = window.FontFamily };
+            var dialog = new Window { Title = "Clash Pet · 设置", Width = 380, SizeToContent = SizeToContent.Height, Owner = window, WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize, Background = PixelPet.Brush("#1D1E28"), Foreground = Brushes.White, FontFamily = window.FontFamily };
+            dialog.Resources = window.Resources;
             var panel = new StackPanel { Margin = new Thickness(22) }; dialog.Content = panel;
             panel.Children.Add(new TextBlock { Text = "连接 Clash Verge", FontSize = 19, Margin = new Thickness(0, 0, 0, 15) });
-            panel.Children.Add(new TextBlock { Text = "API 地址（留空自动读取 Clash Verge 配置）", FontSize = 11 });
-            var address = new TextBox { Text = prefs.Address, Margin = new Thickness(0, 7, 0, 12), Padding = new Thickness(6) }; panel.Children.Add(address);
-            panel.Children.Add(new TextBlock { Text = "API 密钥（自动连接时无需填写）", FontSize = 11 });
-            var secret = new PasswordBox { Margin = new Thickness(0, 7, 0, 12), Padding = new Thickness(6) }; panel.Children.Add(secret);
-            try { if (prefs.Address != "") secret.Password = Connection().Secret; } catch { }
-            panel.Children.Add(new TextBlock { Text = "规则模式观察的策略组", FontSize = 11 });
+            var automatic = new CheckBox { Content = "自动连接（推荐）", IsChecked = prefs.Address == "", Foreground = Brushes.White, Margin = new Thickness(0, 0, 0, 16) }; panel.Children.Add(automatic);
+            var manual = new StackPanel { Visibility = prefs.Address == "" ? Visibility.Collapsed : Visibility.Visible }; panel.Children.Add(manual);
+            automatic.Checked += (s, e) => manual.Visibility = Visibility.Collapsed;
+            automatic.Unchecked += (s, e) => manual.Visibility = Visibility.Visible;
+            manual.Children.Add(new TextBlock { Text = "本地 API 地址", FontSize = 11 });
+            var address = new TextBox { Text = prefs.Address == "" ? "http://127.0.0.1:9090" : prefs.Address, Margin = new Thickness(0, 7, 0, 12), Padding = new Thickness(6) }; manual.Children.Add(address);
+            manual.Children.Add(new TextBlock { Text = "API 密钥", FontSize = 11 });
+            var secret = new PasswordBox { Margin = new Thickness(0, 7, 0, 12), Padding = new Thickness(6) }; manual.Children.Add(secret);
+            try { if (prefs.Address != "") secret.Password = Connection(prefs).Secret; } catch { }
+            panel.Children.Add(new TextBlock { Text = "观察策略组（留空自动选择）", FontSize = 11 });
             var groups = new ComboBox { IsEditable = true, Text = prefs.Group, Margin = new Thickness(0, 7, 0, 10), Padding = new Thickness(5) };
             foreach (string key in proxies.Keys.Where(k => k != "GLOBAL" && proxies[k] is Dictionary<string, object> && ((Dictionary<string, object>)proxies[k]).ContainsKey("all"))) groups.Items.Add(key);
             panel.Children.Add(groups);
@@ -205,7 +239,7 @@ namespace ClashPet {
             var save = new Button { Content = "保存并连接", Margin = new Thickness(0, 15, 0, 0), Padding = new Thickness(9), IsDefault = true }; panel.Children.Add(save);
             save.Click += async (s, e) => {
                 try {
-                    string normalized = address.Text.Trim() == "" ? "" : Endpoint.ValidateAddress(address.Text.Trim());
+                    string normalized = automatic.IsChecked == true ? "" : Endpoint.ValidateAddress(address.Text.Trim());
                     string encrypted = normalized == "" || secret.Password == "" ? "" : Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(secret.Password), null, DataProtectionScope.CurrentUser));
                     prefs.Address = normalized; prefs.ProtectedSecret = encrypted; prefs.Group = groups.Text.Trim(); generation++; Save(); dialog.Close(); await Refresh();
                 } catch (Exception error) { hint.Text = error.Message; }
@@ -213,10 +247,15 @@ namespace ClashPet {
             dialog.ShowDialog();
         }
         void Preview() {
+            SetCompact(false);
+            Find<Button>("CompactButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (window.Height != 144 || Find<Border>("Card").Visibility != Visibility.Collapsed) throw new Exception("Compact UI failed");
+            Find<Button>("CompactButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (window.Height != 336 || Find<Border>("Card").Visibility != Visibility.Visible) throw new Exception("Expanded UI failed");
             mode = "rule"; Update(true, "在线 · 观察 节点选择", "日本 · Tokyo 01", 2482176, 98304);
             var content = (FrameworkElement)window.Content;
-            content.Measure(new Size(294, 318)); content.Arrange(new Rect(0, 0, 294, 318)); content.UpdateLayout();
-            var bitmap = new RenderTargetBitmap(294, 318, 96, 96, PixelFormats.Pbgra32); bitmap.Render(content);
+            content.Measure(new Size(window.Width, window.Height)); content.Arrange(new Rect(0, 0, window.Width, window.Height)); content.UpdateLayout();
+            var bitmap = new RenderTargetBitmap((int)window.Width, (int)window.Height, 96, 96, PixelFormats.Pbgra32); bitmap.Render(content);
             var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
             using (var file = File.Create("preview.png")) encoder.Save(file);
         }
