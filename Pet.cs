@@ -15,7 +15,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
-[assembly: AssemblyVersion("0.2.1.0")]
+[assembly: AssemblyVersion("0.2.2.0")]
 [assembly: AssemblyProduct("Clash Pet · Mica")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 ho2006 and Clash Pet contributors")]
 
@@ -228,7 +228,7 @@ namespace ClashPet {
             }
         }
         void Settings() {
-            var dialog = new Window { Title = "Clash Pet · 设置", Width = 380, SizeToContent = SizeToContent.Height, Owner = window, WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize, Background = PixelPet.Brush("#1D1E28"), Foreground = Brushes.White, FontFamily = window.FontFamily };
+            var dialog = new Window { Title = "Clash Pet · 设置", ShowInTaskbar = false, Width = 380, SizeToContent = SizeToContent.Height, Owner = window, WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize, Background = PixelPet.Brush("#1D1E28"), Foreground = Brushes.White, FontFamily = window.FontFamily };
             dialog.Resources = window.Resources;
             var panel = new StackPanel { Margin = new Thickness(22) }; dialog.Content = panel;
             panel.Children.Add(new TextBlock { Text = "连接 Clash Verge", FontSize = 19, Margin = new Thickness(0, 0, 0, 15) });
